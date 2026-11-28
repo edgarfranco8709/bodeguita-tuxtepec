@@ -279,7 +279,6 @@ export default function ComprasPage() {
       setNuevoMontoEfGrupo(totalEf.toString());
       setNuevoMontoBaGrupo(totalBa.toString());
     }
-    // Cargar productos del grupo para editar
     const items = lotesDelGrupo.map((l) => ({
       id: l.id,
       productoId: l.product_id,
@@ -323,14 +322,12 @@ export default function ComprasPage() {
     const idsOriginales = new Set(lotesDelGrupo.map((l) => l.id));
     const idsEnForm = new Set(itemsGrupoEdit.filter((i) => i.id).map((i) => i.id));
 
-    // Eliminar productos que ya no están
     for (const id of idsOriginales) {
       if (!idsEnForm.has(id)) {
         await supabase.from("purchase_lots").delete().eq("id", id);
       }
     }
 
-    // Actualizar o crear productos
     for (const item of itemsGrupoEdit) {
       const totalItem = item.cantidad * item.costo;
       const proporcion = totalGrupoEdit > 0 ? totalItem / totalGrupoEdit : 0;
@@ -344,7 +341,6 @@ export default function ComprasPage() {
       }
 
       if (item.id) {
-        // Actualizar existente
         await supabase.from("purchase_lots").update({
           product_id: item.productoId,
           quantity_initial: item.cantidad,
@@ -356,7 +352,6 @@ export default function ComprasPage() {
           bank_amount: bankAmt,
         }).eq("id", item.id);
       } else {
-        // Crear nuevo
         await supabase.from("purchase_lots").insert({
           product_id: item.productoId,
           quantity_initial: item.cantidad,
@@ -418,6 +413,20 @@ export default function ComprasPage() {
   }, {} as Record<string, number>);
 
   const datosGrafica = Object.entries(comprasPorProducto).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
+
+  // Resumen por proveedor
+  const comprasPorProveedor = lotesFiltrados.reduce((acc, lote) => {
+    const proveedor = lote.supplier || "Sin proveedor";
+    if (!acc[proveedor]) acc[proveedor] = { total: 0, cartones: 0, compras: 0 };
+    acc[proveedor].total += lote.quantity_initial * lote.unit_cost;
+    acc[proveedor].cartones += lote.quantity_initial;
+    acc[proveedor].compras += 1;
+    return acc;
+  }, {} as Record<string, { total: number; cartones: number; compras: number }>);
+
+  const resumenProveedores = Object.entries(comprasPorProveedor)
+    .map(([nombre, data]) => ({ nombre, ...data }))
+    .sort((a, b) => b.total - a.total);
 
   const porFechaProveedor: Record<string, { productos: Lote[]; total: number; cantidad: number }> = {};
   lotesFiltrados.forEach((l) => {
@@ -735,6 +744,37 @@ export default function ComprasPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Resumen por Proveedor */}
+      <Card>
+        <CardHeader><CardTitle>Resumen por proveedor</CardTitle></CardHeader>
+        <CardContent>
+          {resumenProveedores.length === 0 ? (
+            <p className="text-muted-foreground">Sin compras</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-3">Proveedor</th>
+                  <th className="text-right py-3">Compras</th>
+                  <th className="text-right py-3">Cartones</th>
+                  <th className="text-right py-3">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {resumenProveedores.map((prov) => (
+                  <tr key={prov.nombre} className="border-b">
+                    <td className="py-3 font-medium">{prov.nombre}</td>
+                    <td className="py-3 text-right">{prov.compras}</td>
+                    <td className="py-3 text-right">{prov.cartones.toLocaleString()}</td>
+                    <td className="py-3 text-right font-bold">${Math.round(prov.total).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>Compras por fecha y proveedor</CardTitle></CardHeader>

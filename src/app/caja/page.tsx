@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Wallet, Building2, Plus, Minus, ArrowRightLeft, Printer, Download, Trash2 } from "lucide-react";
+import { Wallet, Building2, Plus, Minus, ArrowRightLeft, Printer, Download, Trash2, Landmark } from "lucide-react";
 import * as XLSX from "xlsx";
 
 type Movimiento = {
@@ -279,6 +279,7 @@ export default function CajaPage() {
 
   const totalEntradas = movimientos.filter((m) => m.type === "entrada").reduce((s, m) => s + Number(m.amount), 0);
   const totalSalidas = movimientos.filter((m) => m.type === "salida").reduce((s, m) => s + Number(m.amount), 0);
+  const totalCaja = saldoEfectivo + saldoBanco;
 
   if (loading) return <div className="p-6">Cargando...</div>;
 
@@ -302,6 +303,21 @@ export default function CajaPage() {
         </div>
       </div>
 
+      {/* Tarjeta Total Caja */}
+      <Card className="bg-slate-900 text-white">
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="text-sm font-medium text-slate-300">Total Caja</CardTitle>
+          <Landmark className="h-5 w-5 text-slate-400" />
+        </CardHeader>
+        <CardContent>
+          <div className={`text-4xl font-bold ${totalCaja >= 0 ? "text-white" : "text-red-400"}`}>
+            ${Math.round(totalCaja).toLocaleString()}
+          </div>
+          <p className="text-xs text-slate-400 mt-1">Efectivo + Banco</p>
+        </CardContent>
+      </Card>
+
+      {/* Tarjetas Efectivo y Banco */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">

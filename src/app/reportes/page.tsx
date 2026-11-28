@@ -38,6 +38,7 @@ type VentaDetalle = {
   cliente: string;
   clienteId: string;
   producto: string;
+  proveedor: string;
   cantidad: number;
   costoUnitario: number;
   precioUnitario: number;
@@ -118,7 +119,7 @@ export default function ReportesPage() {
     
     const { data } = await supabase
       .from("sale_items")
-      .select("id, quantity, unit_price, unit_cost, sales(sale_date, customer_id, customers(name)), products(name)")
+      .select("id, quantity, unit_price, unit_cost, lot_id, sales(sale_date, customer_id, customers(name)), products(name), purchase_lots(supplier)")
       .order("sales(sale_date)", { ascending: false });
 
     if (!data) {
@@ -150,6 +151,7 @@ export default function ReportesPage() {
           cliente: item.sales?.customers?.name || "Sin cliente",
           clienteId: item.sales?.customer_id || "",
           producto: item.products?.name || "Sin producto",
+          proveedor: item.purchase_lots?.supplier || "-",
           cantidad,
           costoUnitario: costo,
           precioUnitario: precio,
@@ -199,6 +201,7 @@ export default function ReportesPage() {
       Fecha: v.fecha,
       Cliente: v.cliente,
       Producto: v.producto,
+      Proveedor: v.proveedor,
       Cantidad: v.cantidad,
       "Costo Unit.": v.costoUnitario,
       "Precio Unit.": v.precioUnitario,
@@ -358,6 +361,7 @@ export default function ReportesPage() {
                         <th className="text-left py-2 px-2">Fecha</th>
                         <th className="text-left py-2 px-2">Cliente</th>
                         <th className="text-left py-2 px-2">Producto</th>
+                        <th className="text-left py-2 px-2">Proveedor</th>
                         <th className="text-right py-2 px-2">Cantidad</th>
                         <th className="text-right py-2 px-2">Costo unit.</th>
                         <th className="text-right py-2 px-2">Precio unit.</th>
@@ -373,6 +377,7 @@ export default function ReportesPage() {
                           <td className="py-2 px-2">{v.fecha}</td>
                           <td className="py-2 px-2">{v.cliente}</td>
                           <td className="py-2 px-2">{v.producto}</td>
+                          <td className="py-2 px-2">{v.proveedor}</td>
                           <td className="py-2 px-2 text-right">{v.cantidad}</td>
                           <td className="py-2 px-2 text-right">${v.costoUnitario.toFixed(2)}</td>
                           <td className="py-2 px-2 text-right">${v.precioUnitario.toFixed(2)}</td>
@@ -389,7 +394,7 @@ export default function ReportesPage() {
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 bg-slate-100 font-bold">
-                        <td className="py-2 px-2" colSpan={3}>TOTAL</td>
+                        <td className="py-2 px-2" colSpan={4}>TOTAL</td>
                         <td className="py-2 px-2 text-right">{totalCantidad.toLocaleString()}</td>
                         <td className="py-2 px-2"></td>
                         <td className="py-2 px-2"></td>
