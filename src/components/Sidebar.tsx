@@ -6,21 +6,22 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   LayoutDashboard, ShoppingCart, Package, Users, DollarSign,
-  FileText, Wallet, ClipboardCheck, Box, TrendingUp, LogOut, Menu, X,
+  FileText, Wallet, ClipboardCheck, Box, TrendingUp, LogOut, Menu, X, UserCog,
 } from "lucide-react";
 
 const navItems = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/ventas", label: "Ventas", icon: ShoppingCart },
-  { href: "/compras", label: "Compras", icon: Package },
-  { href: "/inventario", label: "Inventario", icon: Box },
-  { href: "/productos", label: "Productos", icon: Package },
-  { href: "/clientes", label: "Clientes", icon: Users },
-  { href: "/gastos", label: "Gastos", icon: DollarSign },
-  { href: "/reportes", label: "Reportes", icon: FileText },
-  { href: "/resultados", label: "Resultados", icon: TrendingUp },
-  { href: "/caja", label: "Caja", icon: Wallet },
-  { href: "/cierre", label: "Cierre", icon: ClipboardCheck },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/ventas", label: "Ventas", icon: ShoppingCart, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/compras", label: "Compras", icon: Package, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/inventario", label: "Inventario", icon: Box, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/productos", label: "Productos", icon: Package, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/clientes", label: "Clientes", icon: Users, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/gastos", label: "Gastos", icon: DollarSign, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/reportes", label: "Reportes", icon: FileText, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/resultados", label: "Resultados", icon: TrendingUp, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/caja", label: "Caja", icon: Wallet, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/cierre", label: "Cierre", icon: ClipboardCheck, roles: ["admin", "administradora", "visualizador"] },
+  { href: "/usuarios", label: "Usuarios", icon: UserCog, roles: ["admin"] },
 ];
 
 export function Sidebar() {
@@ -28,33 +29,47 @@ export function Sidebar() {
   const esLogin = pathname === "/login";
 
   const [user, setUser] = useState<any>(null);
+  const [role, setRole] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [abierto, setAbierto] = useState(false);
 
-  // Verificar sesión (no en /login)
   useEffect(() => {
     if (esLogin) {
       setChecking(false);
       return;
     }
-    async function checkAuth() {
+
+    async function loadUserAndRole() {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) window.location.href = "/login";
-      else setUser(user);
+
+      if (!user) {
+        window.location.href = "/login";
+        return;
+      }
+
+      setUser(user);
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      const userRole = profile?.role || "visualizador";
+      setRole(userRole.toLowerCase().trim());
       setChecking(false);
     }
-    checkAuth();
+
+    loadUserAndRole();
   }, [esLogin]);
 
-  const mostrar = !esLogin && !checking && !!user;
+  const mostrar = !esLogin && !checking && !!user && role;
 
-  // Le avisa al CSS si hay sidebar o no (login = pantalla completa)
   useEffect(() => {
     document.body.classList.toggle("sin-sidebar", !mostrar);
     return () => document.body.classList.remove("sin-sidebar");
   }, [mostrar]);
 
-  // Cerrar el menú al cambiar de página
   useEffect(() => {
     setAbierto(false);
   }, [pathname]);
@@ -65,6 +80,8 @@ export function Sidebar() {
   }
 
   if (!mostrar) return null;
+
+  const filteredItems = navItems.filter((item) => item.roles.includes(role!));
 
   return (
     <>
@@ -97,7 +114,7 @@ export function Sidebar() {
         </div>
 
         <nav style={{ flex: 1, overflowY: "auto", padding: 12 }}>
-          {navItems.map((item) => {
+          {filteredItems.map((item) => {
             const Icon = item.icon;
             const activo = pathname === item.href;
             return (

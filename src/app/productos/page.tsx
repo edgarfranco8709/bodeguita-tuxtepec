@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pencil, Trash2, Package } from "lucide-react";
+import { useUserRole } from "@/hooks/useUserRole";
 
 type Producto = {
   id: string;
@@ -16,6 +17,7 @@ type Producto = {
 };
 
 export default function ProductosPage() {
+  const { role } = useUserRole();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [nombre, setNombre] = useState("");
   const [editando, setEditando] = useState<Producto | null>(null);
@@ -106,9 +108,11 @@ export default function ProductosPage() {
           <h1 className="text-3xl font-bold">Productos</h1>
           <p className="text-muted-foreground">Catálogo y stock actual</p>
         </div>
-        <Button onClick={() => { setMostrarForm(!mostrarForm); setEditando(null); }}>
-          + Nuevo producto
-        </Button>
+        {role !== "visualizador" && (
+          <Button onClick={() => { setMostrarForm(!mostrarForm); setEditando(null); }}>
+            + Nuevo producto
+          </Button>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -134,7 +138,7 @@ export default function ProductosPage() {
         </Card>
       </div>
 
-      {mostrarForm && (
+      {mostrarForm && role !== "visualizador" && (
         <Card>
           <CardHeader>
             <CardTitle>{editando ? "Editar producto" : "Nuevo producto"}</CardTitle>
@@ -169,7 +173,7 @@ export default function ProductosPage() {
                   <th className="text-left py-3">Producto</th>
                   <th className="text-right py-3">Stock</th>
                   <th className="text-right py-3">Valor</th>
-                  <th className="text-right py-3">Acciones</th>
+                  {role !== "visualizador" && <th className="text-right py-3">Acciones</th>}
                 </tr>
               </thead>
               <tbody>
@@ -178,24 +182,26 @@ export default function ProductosPage() {
                     <td className="py-3 font-medium">{prod.name}</td>
                     <td className="py-3 text-right font-medium">{(prod.stock || 0).toLocaleString()}</td>
                     <td className="py-3 text-right">${Math.round(prod.valor || 0).toLocaleString()}</td>
-                    <td className="py-3 text-right">
-                      <div className="flex gap-1 justify-end">
-                        <button
-                          onClick={() => iniciarEdicion(prod)}
-                          className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 transition-colors"
-                          title="Editar"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => eliminarProducto(prod.id)}
-                          className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors"
-                          title="Eliminar"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
+                    {role !== "visualizador" && (
+                      <td className="py-3 text-right">
+                        <div className="flex gap-1 justify-end">
+                          <button
+                            onClick={() => iniciarEdicion(prod)}
+                            className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 transition-colors"
+                            title="Editar"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => eliminarProducto(prod.id)}
+                            className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors"
+                            title="Eliminar"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

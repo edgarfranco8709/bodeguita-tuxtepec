@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { Pencil, Trash2, Home as HomeIcon, Printer, Settings, Fuel, Truck, Zap, Users, Package, MoreHorizontal, Wrench } from "lucide-react";
 import * as XLSX from "xlsx";
+import { useUserRole } from "@/hooks/useUserRole";
 
 type Categoria = { id: string; name: string; icon: string | null };
 type Gasto = {
@@ -50,6 +51,7 @@ function getIcono(nombre: string) {
 }
 
 export default function GastosPage() {
+  const { role } = useUserRole();
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -259,8 +261,12 @@ export default function GastosPage() {
         <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="outline" size="icon" onClick={imprimir}><Printer className="h-4 w-4" /></Button>
           <Button variant="outline" size="sm" onClick={exportarExcel}>Excel</Button>
-          <Button variant="outline" size="sm" onClick={() => { setMostrarCategorias(!mostrarCategorias); setMostrarForm(false); }}><Settings className="h-4 w-4 mr-1" />Cat.</Button>
-          <Button size="sm" onClick={() => { setMostrarForm(!mostrarForm); setMostrarCategorias(false); setEditando(null); }}>+ Nuevo</Button>
+          {role !== "visualizador" && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => { setMostrarCategorias(!mostrarCategorias); setMostrarForm(false); }}><Settings className="h-4 w-4 mr-1" />Cat.</Button>
+              <Button size="sm" onClick={() => { setMostrarForm(!mostrarForm); setMostrarCategorias(false); setEditando(null); }}>+ Nuevo</Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -294,7 +300,7 @@ export default function GastosPage() {
         )}
       </div>
 
-      {mostrarCategorias && (
+      {mostrarCategorias && role !== "visualizador" && (
         <Card className="print:hidden">
           <CardHeader><CardTitle>Categorías</CardTitle></CardHeader>
           <CardContent className="space-y-4">
@@ -333,7 +339,7 @@ export default function GastosPage() {
         </Card>
       )}
 
-      {mostrarForm && (
+      {mostrarForm && role !== "visualizador" && (
         <Card className="print:hidden">
           <CardHeader><CardTitle>{editando ? "Editar gasto" : "Nuevo gasto"}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
@@ -463,10 +469,12 @@ export default function GastosPage() {
                     <div className="text-sm mt-1">{gasto.description || "-"}</div>
                     <div className="flex justify-between items-center mt-2">
                       <span className="text-xs bg-slate-100 px-2 py-0.5 rounded">{gasto.payment_method || "Efectivo"}</span>
-                      <div className="flex gap-1 print:hidden">
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => iniciarEdicion(gasto)}><Pencil className="h-3.5 w-3.5" /></Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => eliminarGasto(gasto.id)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
-                      </div>
+                      {role !== "visualizador" && (
+                        <div className="flex gap-1 print:hidden">
+                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => iniciarEdicion(gasto)}><Pencil className="h-3.5 w-3.5" /></Button>
+                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => eliminarGasto(gasto.id)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -482,7 +490,7 @@ export default function GastosPage() {
                   <th className="text-left py-2">Descripción</th>
                   <th className="text-right py-2">Monto</th>
                   <th className="text-left py-2">Pago</th>
-                  <th className="text-right py-2 print:hidden">Acciones</th>
+                  {role !== "visualizador" && <th className="text-right py-2 print:hidden">Acciones</th>}
                 </tr>
               </thead>
               <tbody>
@@ -500,12 +508,14 @@ export default function GastosPage() {
                       <td className="py-2">{gasto.description || "-"}</td>
                       <td className="py-2 text-right font-medium text-red-600">${Math.round(Number(gasto.amount)).toLocaleString()}</td>
                       <td className="py-2">{gasto.payment_method || "Efectivo"}</td>
-                      <td className="py-2 text-right print:hidden">
-                        <div className="flex justify-end gap-1">
-                          <Button size="icon" variant="ghost" onClick={() => iniciarEdicion(gasto)}><Pencil className="h-4 w-4" /></Button>
-                          <Button size="icon" variant="ghost" onClick={() => eliminarGasto(gasto.id)}><Trash2 className="h-4 w-4 text-red-500" /></Button>
-                        </div>
-                      </td>
+                      {role !== "visualizador" && (
+                        <td className="py-2 text-right print:hidden">
+                          <div className="flex justify-end gap-1">
+                            <Button size="icon" variant="ghost" onClick={() => iniciarEdicion(gasto)}><Pencil className="h-4 w-4" /></Button>
+                            <Button size="icon" variant="ghost" onClick={() => eliminarGasto(gasto.id)}><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

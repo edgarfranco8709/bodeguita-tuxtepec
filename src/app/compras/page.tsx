@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from "recharts";
 import { Pencil, Trash2, Home as HomeIcon, Printer, Plus, X } from "lucide-react";
 import * as XLSX from "xlsx";
+import { useUserRole } from "@/hooks/useUserRole";
 
 type Producto = { id: string; name: string };
 type Proveedor = { id: string; name: string };
@@ -37,6 +38,7 @@ type Filtro = "hoy" | "semana" | "mes" | "rango";
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"];
 
 export default function ComprasPage() {
+  const { role } = useUserRole();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [lotes, setLotes] = useState<Lote[]>([]);
@@ -414,7 +416,6 @@ export default function ComprasPage() {
 
   const datosGrafica = Object.entries(comprasPorProducto).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
 
-  // Resumen por proveedor
   const comprasPorProveedor = lotesFiltrados.reduce((acc, lote) => {
     const proveedor = lote.supplier || "Sin proveedor";
     if (!acc[proveedor]) acc[proveedor] = { total: 0, cartones: 0, compras: 0 };
@@ -451,8 +452,12 @@ export default function ComprasPage() {
         <div className="flex gap-2 print:hidden">
           <Button variant="outline" size="icon" onClick={imprimir}><Printer className="h-4 w-4" /></Button>
           <Button variant="outline" onClick={exportarExcel}>Exportar Excel</Button>
-          <Button variant="outline" onClick={() => { setMostrarProveedores(!mostrarProveedores); setMostrarForm(false); }}>Proveedores</Button>
-          <Button onClick={() => { setMostrarForm(!mostrarForm); setMostrarProveedores(false); setEditando(null); setItemsTemp([]); }}>+ Nueva Compra</Button>
+          {role !== "visualizador" && (
+            <>
+              <Button variant="outline" onClick={() => { setMostrarProveedores(!mostrarProveedores); setMostrarForm(false); }}>Proveedores</Button>
+              <Button onClick={() => { setMostrarForm(!mostrarForm); setMostrarProveedores(false); setEditando(null); setItemsTemp([]); }}>+ Nueva Compra</Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -476,7 +481,7 @@ export default function ComprasPage() {
         </div>
       </div>
 
-      {mostrarProveedores && (
+      {mostrarProveedores && role !== "visualizador" && (
         <Card className="print:hidden">
           <CardHeader><CardTitle>Proveedores</CardTitle></CardHeader>
           <CardContent className="space-y-4">
@@ -509,7 +514,7 @@ export default function ComprasPage() {
         </Card>
       )}
 
-      {editandoGrupo && (
+      {editandoGrupo && role !== "visualizador" && (
         <Card>
           <CardHeader><CardTitle>Editar compra completa</CardTitle></CardHeader>
           <CardContent className="space-y-4">
@@ -586,7 +591,7 @@ export default function ComprasPage() {
         </Card>
       )}
 
-      {mostrarForm && !editando && (
+      {mostrarForm && !editando && role !== "visualizador" && (
         <div className="grid gap-6 md:grid-cols-2 print:hidden">
           <Card>
             <CardHeader><CardTitle>Agregar productos a la compra</CardTitle></CardHeader>
@@ -660,7 +665,7 @@ export default function ComprasPage() {
         </div>
       )}
 
-      {mostrarForm && editando && (
+      {mostrarForm && editando && role !== "visualizador" && (
         <div className="grid gap-6 md:grid-cols-2 print:hidden">
           <Card>
             <CardHeader><CardTitle>Editar producto</CardTitle></CardHeader>
@@ -745,7 +750,6 @@ export default function ComprasPage() {
         </Card>
       </div>
 
-      {/* Resumen por Proveedor */}
       <Card>
         <CardHeader><CardTitle>Resumen por proveedor</CardTitle></CardHeader>
         <CardContent>
@@ -793,8 +797,12 @@ export default function ComprasPage() {
                       <div className="flex gap-2 items-center">
                         <span className="text-sm text-muted-foreground">{data.cantidad} cartones</span>
                         <span className="font-bold">${data.total.toLocaleString()}</span>
-                        <Button size="sm" variant="ghost" onClick={(e) => { e.preventDefault(); iniciarEdicionGrupo(fecha, proveedor); }} title="Editar compra"><Pencil className="h-4 w-4" /></Button>
-                        <Button size="sm" variant="ghost" onClick={(e) => { e.preventDefault(); eliminarGrupo(fecha, proveedor); }} title="Eliminar compra"><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                        {role !== "visualizador" && (
+                          <>
+                            <Button size="sm" variant="ghost" onClick={(e) => { e.preventDefault(); iniciarEdicionGrupo(fecha, proveedor); }} title="Editar compra"><Pencil className="h-4 w-4" /></Button>
+                            <Button size="sm" variant="ghost" onClick={(e) => { e.preventDefault(); eliminarGrupo(fecha, proveedor); }} title="Eliminar compra"><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                          </>
+                        )}
                       </div>
                     </summary>
                     <div className="border-t p-3 bg-slate-50">
@@ -805,7 +813,7 @@ export default function ComprasPage() {
                             <th className="text-right py-1">Cantidad</th>
                             <th className="text-right py-1">Costo</th>
                             <th className="text-right py-1">Total</th>
-                            <th className="text-right py-1">Acciones</th>
+                            {role !== "visualizador" && <th className="text-right py-1">Acciones</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -815,10 +823,12 @@ export default function ComprasPage() {
                               <td className="py-1 text-right">{p.quantity_initial}</td>
                               <td className="py-1 text-right">${p.unit_cost.toFixed(2)}</td>
                               <td className="py-1 text-right">${(p.quantity_initial * p.unit_cost).toLocaleString()}</td>
-                              <td className="py-1 text-right">
-                                <Button size="icon" variant="ghost" onClick={() => iniciarEdicion(p)} title="Editar"><Pencil className="h-4 w-4" /></Button>
-                                <Button size="icon" variant="ghost" onClick={() => eliminarCompra(p.id)} title="Eliminar"><Trash2 className="h-4 w-4 text-red-500" /></Button>
-                              </td>
+                              {role !== "visualizador" && (
+                                <td className="py-1 text-right">
+                                  <Button size="icon" variant="ghost" onClick={() => iniciarEdicion(p)} title="Editar"><Pencil className="h-4 w-4" /></Button>
+                                  <Button size="icon" variant="ghost" onClick={() => eliminarCompra(p.id)} title="Eliminar"><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                                </td>
+                              )}
                             </tr>
                           ))}
                         </tbody>

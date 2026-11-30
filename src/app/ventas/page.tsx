@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pencil, Trash2, Eye, ShoppingCart } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { useUserRole } from "@/hooks/useUserRole";
 
 type Cliente = { id: string; name: string };
 type Venta = {
@@ -23,6 +24,7 @@ type Venta = {
 type Filtro = "hoy" | "semana" | "mes" | "rango";
 
 export default function VentasPage() {
+  const { role } = useUserRole();
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [ventas, setVentas] = useState<Venta[]>([]);
   const [cartonesVendidos, setCartonesVendidos] = useState(0);
@@ -145,7 +147,9 @@ export default function VentasPage() {
           <h1 className="text-3xl font-bold">Ventas</h1>
           <p className="text-muted-foreground">Historial y análisis de ventas</p>
         </div>
-        <Button onClick={() => window.location.href = "/ventas/nueva"}>+ Nueva venta</Button>
+        {role !== "visualizador" && (
+          <Button onClick={() => window.location.href = "/ventas/nueva"}>+ Nueva venta</Button>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2 items-end">
@@ -244,7 +248,7 @@ export default function VentasPage() {
                   <th className="text-right py-3">Cartones</th>
                   <th className="text-right py-3">Total</th>
                   <th className="text-right py-3">Utilidad</th>
-                  <th className="text-right py-3">Acciones</th>
+                  {role !== "visualizador" && <th className="text-right py-3">Acciones</th>}
                 </tr>
               </thead>
               <tbody>
@@ -257,19 +261,21 @@ export default function VentasPage() {
                       <td className="py-3 text-right font-medium">{venta.cartones || 0}</td>
                       <td className="py-3 text-right">${Math.round(Number(venta.total_amount)).toLocaleString()}</td>
                       <td className={`py-3 text-right ${util >= 0 ? "text-green-600" : "text-red-600"}`}>${Math.round(util).toLocaleString()}</td>
-                      <td className="py-3 text-right">
-                        <div className="flex gap-1 justify-end">
-                          <button onClick={() => window.location.href = `/ventas/${venta.id}`} className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors" title="Ver detalle">
-                            <Eye className="h-4 w-4" />
-                          </button>
-                          <button onClick={() => window.location.href = `/ventas/${venta.id}/editar`} className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 transition-colors" title="Editar">
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button onClick={() => eliminarVenta(venta.id)} className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors" title="Eliminar">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
+                      {role !== "visualizador" && (
+                        <td className="py-3 text-right">
+                          <div className="flex gap-1 justify-end">
+                            <button onClick={() => window.location.href = `/ventas/${venta.id}`} className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors" title="Ver detalle">
+                              <Eye className="h-4 w-4" />
+                            </button>
+                            <button onClick={() => window.location.href = `/ventas/${venta.id}/editar`} className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 transition-colors" title="Editar">
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button onClick={() => eliminarVenta(venta.id)} className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors" title="Eliminar">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
