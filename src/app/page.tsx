@@ -61,9 +61,11 @@ export default function DashboardPage() {
     try {
       const rango = obtenerRango(filtro);
       const hoy = new Date();
-      const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().split("T")[0];
-      const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().split("T")[0];
       const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
+
+      // Para bonificación y Grupo Modelo usamos el rango filtrado
+      const inicioFiltro = rango.inicio || new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().split("T")[0];
+      const finFiltro = rango.fin || new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().split("T")[0];
 
       const [
         { data: ventas },
@@ -81,8 +83,8 @@ export default function DashboardPage() {
         supabase.from("expenses").select("amount").gte("expense_date", rango.inicio).lte("expense_date", rango.fin),
         supabase.from("purchase_lots").select("id, product_id, quantity_initial, quantity_remaining, quantity_merma, unit_cost, supplier, purchase_date"),
         supabase.from("products").select("id, name"),
-        supabase.from("purchase_lots").select("quantity_initial").gte("purchase_date", inicioMes).lte("purchase_date", finMes).eq("supplier", "Grupo Modelo Tuxtepec"),
-        supabase.from("purchase_lots").select("id, quantity_initial, product_id, unit_cost").gte("purchase_date", inicioMes).lte("purchase_date", finMes).eq("supplier", "Grupo Modelo Tuxtepec-Bonificación"),
+        supabase.from("purchase_lots").select("quantity_initial").gte("purchase_date", inicioFiltro).lte("purchase_date", finFiltro).eq("supplier", "Grupo Modelo Tuxtepec"),
+        supabase.from("purchase_lots").select("id, quantity_initial, product_id, unit_cost").gte("purchase_date", inicioFiltro).lte("purchase_date", finFiltro).eq("supplier", "Grupo Modelo Tuxtepec-Bonificación"),
         supabase.from("initial_inventory").select("product_id, quantity, unit_cost").eq("month", mes),
         supabase.from("sale_items").select("product_id, quantity"),
       ]);
@@ -100,7 +102,7 @@ export default function DashboardPage() {
           const invInicial = inicial?.find((i) => i.product_id === prod.id);
           const stockInicial = Number(invInicial?.quantity || 0);
 
-          const lotesMesProd = lotes?.filter((l) => l.product_id === prod.id && l.purchase_date >= inicioMes) || [];
+          const lotesMesProd = lotes?.filter((l) => l.product_id === prod.id && l.purchase_date >= inicioFiltro) || [];
           const totalLotesMes = lotesMesProd.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
           const totalCompras = Math.max(0, totalLotesMes - stockInicial);
 
@@ -144,7 +146,6 @@ export default function DashboardPage() {
         const ventasIds = new Set(ventas.map((v) => v.id));
         const itemsFiltrados = items.filter((i) => ventasIds.has(i.sale_id));
 
-        // CORRECCIÓN: Usar total_amount de la tabla sales (fuente única)
         const ventasMes = ventas.reduce((sum, v) => sum + Number(v.total_amount), 0);
         const costoMes = ventas.reduce((sum, v) => sum + Number(v.total_cost || 0), 0);
 
@@ -162,7 +163,6 @@ export default function DashboardPage() {
         }
         setUtilidadBonificacion(utilidadBonif);
 
-        // Gráfica usando total_amount
         const porDia: Record<string, number> = {};
         ventas.forEach((v) => {
           const fecha = v.sale_date.split("T")[0];
@@ -170,7 +170,6 @@ export default function DashboardPage() {
         });
         setVentasPorDia(Object.entries(porDia).map(([fecha, total]) => ({ fecha, total })).sort((a, b) => a.fecha.localeCompare(b.fecha)));
 
-        // Top clientes usando total_amount
         const clientesMap: Record<string, { nombre: string; cartones: number; monto: number }> = {};
         ventas.forEach((v) => {
           const nombre = (v.customers as any)?.name || "Sin nombre";
