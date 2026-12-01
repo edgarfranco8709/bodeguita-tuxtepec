@@ -76,7 +76,7 @@ export default function DashboardPage() {
         { data: inicial },
         { data: ventasItems },
       ] = await Promise.all([
-        supabase.from("sales").select("id, total_amount, customer_id, sale_date, customers(name)").gte("sale_date", rango.inicio).lte("sale_date", rango.fin),
+        supabase.from("sales").select("id, total_amount, total_cost, customer_id, sale_date, customers(name)").gte("sale_date", rango.inicio).lte("sale_date", rango.fin),
         supabase.from("sale_items").select("sale_id, quantity, unit_price, unit_cost, lot_id"),
         supabase.from("expenses").select("amount").gte("expense_date", rango.inicio).lte("expense_date", rango.fin),
         supabase.from("purchase_lots").select("id, product_id, quantity_initial, quantity_remaining, quantity_merma, unit_cost, supplier, purchase_date"),
@@ -144,8 +144,9 @@ export default function DashboardPage() {
         const ventasIds = new Set(ventas.map((v) => v.id));
         const itemsFiltrados = items.filter((i) => ventasIds.has(i.sale_id));
 
-        const ventasMes = itemsFiltrados.reduce((sum, i) => sum + Number(i.quantity) * Number(i.unit_price), 0);
-        const costoMes = itemsFiltrados.reduce((sum, i) => sum + Number(i.quantity) * Number(i.unit_cost || 0), 0);
+        // CORRECCIÓN: Usar total_amount de la tabla sales (fuente única)
+        const ventasMes = ventas.reduce((sum, v) => sum + Number(v.total_amount), 0);
+        const costoMes = ventas.reduce((sum, v) => sum + Number(v.total_cost || 0), 0);
 
         setNumeroVentas(ventas.length);
         setTotalVentas(ventasMes);
@@ -161,24 +162,23 @@ export default function DashboardPage() {
         }
         setUtilidadBonificacion(utilidadBonif);
 
+        // Gráfica usando total_amount
         const porDia: Record<string, number> = {};
         ventas.forEach((v) => {
           const fecha = v.sale_date.split("T")[0];
-          const itemsVenta = itemsFiltrados.filter((i) => i.sale_id === v.id);
-          const totalVenta = itemsVenta.reduce((sum, i) => sum + Number(i.quantity) * Number(i.unit_price), 0);
-          porDia[fecha] = (porDia[fecha] || 0) + totalVenta;
+          porDia[fecha] = (porDia[fecha] || 0) + Number(v.total_amount);
         });
         setVentasPorDia(Object.entries(porDia).map(([fecha, total]) => ({ fecha, total })).sort((a, b) => a.fecha.localeCompare(b.fecha)));
 
+        // Top clientes usando total_amount
         const clientesMap: Record<string, { nombre: string; cartones: number; monto: number }> = {};
         ventas.forEach((v) => {
           const nombre = (v.customers as any)?.name || "Sin nombre";
           const itemsVenta = itemsFiltrados.filter((i) => i.sale_id === v.id);
           const cartonesCliente = itemsVenta.reduce((sum, i) => sum + Number(i.quantity), 0);
-          const montoCliente = itemsVenta.reduce((sum, i) => sum + Number(i.quantity) * Number(i.unit_price), 0);
           if (!clientesMap[v.customer_id]) clientesMap[v.customer_id] = { nombre, cartones: 0, monto: 0 };
           clientesMap[v.customer_id].cartones += cartonesCliente;
-          clientesMap[v.customer_id].monto += montoCliente;
+          clientesMap[v.customer_id].monto += Number(v.total_amount);
         });
         setTopClientes(Object.values(clientesMap).sort((a, b) => b.cartones - a.cartones).slice(0, 10));
       } else {
@@ -203,7 +203,6 @@ export default function DashboardPage() {
 
   useEffect(() => { cargar(); }, [filtro, fechaInicio, fechaFin]);
 
-  // CORRECCIÓN: Utilidad Neta = Ganancia - Gastos (sin sumar bonificación)
   const utilidadNeta = totalDiferencia - totalGastos;
   const diferenciaPorCarton = cartonesVendidos > 0 ? totalDiferencia / cartonesVendidos : 0;
   const esPositivo = totalDiferencia >= 0;

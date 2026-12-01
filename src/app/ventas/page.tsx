@@ -77,17 +77,17 @@ export default function VentasPage() {
       const cartonesPorVenta: Record<string, number> = {};
       const utilidadPorVenta: Record<string, number> = {};
       let totalCartones = 0;
-      let totalVentasSum = 0;
       let totalCostoSum = 0;
+
+      // Total de ventas desde sales.total_amount (fuente única de verdad)
+      const totalVentasSum = data.reduce((sum, v) => sum + Number(v.total_amount), 0);
 
       if (items) {
         items.forEach((item) => {
           cartonesPorVenta[item.sale_id] = (cartonesPorVenta[item.sale_id] || 0) + Number(item.quantity);
-          const ventaItem = Number(item.quantity) * Number(item.unit_price);
           const costoItem = Number(item.quantity) * Number(item.unit_cost || 0);
-          utilidadPorVenta[item.sale_id] = (utilidadPorVenta[item.sale_id] || 0) + (ventaItem - costoItem);
+          utilidadPorVenta[item.sale_id] = (utilidadPorVenta[item.sale_id] || 0) + (Number(item.quantity) * Number(item.unit_price) - costoItem);
           totalCartones += Number(item.quantity);
-          totalVentasSum += ventaItem;
           totalCostoSum += costoItem;
         });
       }
