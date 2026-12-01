@@ -15,6 +15,7 @@ type Venta = {
   id: string;
   customer_id: string;
   sale_date: string;
+  folio: string | null;
   total_amount: number;
   total_cost: number;
   customers: { name: string } | null;
@@ -243,6 +244,7 @@ export default function VentasPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b">
+                  <th className="text-left py-3">Folio</th>
                   <th className="text-left py-3">Fecha</th>
                   <th className="text-left py-3">Cliente</th>
                   <th className="text-right py-3">Cartones</th>
@@ -256,6 +258,7 @@ export default function VentasPage() {
                   const util = venta.utilidadReal || 0;
                   return (
                     <tr key={venta.id} className="border-b hover:bg-slate-50">
+                      <td className="py-3 font-medium text-blue-600">{venta.folio || "-"}</td>
                       <td className="py-3">{venta.sale_date.split("T")[0]}</td>
                       <td className="py-3 font-medium">{venta.customers?.name || "-"}</td>
                       <td className="py-3 text-right font-medium">{venta.cartones || 0}</td>
@@ -267,7 +270,7 @@ export default function VentasPage() {
                             <button onClick={() => window.location.href = `/ventas/${venta.id}`} className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors" title="Ver detalle">
                               <Eye className="h-4 w-4" />
                             </button>
-                            <button onClick={() => window.location.href = `/ventas/${venta.id}/editar`} className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 transition-colors" title="Editar">
+                            <button onClick={() => window.location.href = `/ventas/nueva?editar=${venta.id}`} className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 transition-colors" title="Editar">
                               <Pencil className="h-4 w-4" />
                             </button>
                             <button onClick={() => eliminarVenta(venta.id)} className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition-colors" title="Eliminar">

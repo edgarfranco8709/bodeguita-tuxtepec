@@ -22,6 +22,7 @@ export default function NuevaVentaPage() {
   const [lotes, setLotes] = useState<Lote[]>([]);
   const [clienteId, setClienteId] = useState("");
   const [fecha, setFecha] = useState("");
+  const [folio, setFolio] = useState("");
   const [formaPago, setFormaPago] = useState("Efectivo");
   const [montoEfectivo, setMontoEfectivo] = useState("");
   const [montoBanco, setMontoBanco] = useState("");
@@ -61,6 +62,7 @@ export default function NuevaVentaPage() {
 
     setClienteId(venta.customer_id);
     setFecha(venta.sale_date);
+    setFolio(venta.folio || "");
     setFormaPago(venta.payment_method || "Efectivo");
     setMontoEfectivo(venta.cash_amount?.toString() || "");
     setMontoBanco(venta.bank_amount?.toString() || "");
@@ -172,8 +174,22 @@ export default function NuevaVentaPage() {
       const cashAmt = formaPago === "Efectivo" ? totalVenta : formaPago === "Mixta" ? Number(montoEfectivo) : 0;
       const bankAmt = formaPago === "Transferencia" ? totalVenta : formaPago === "Mixta" ? Number(montoBanco) : 0;
 
+      for (const item of items) {
+        if (item.loteId) {
+          const { data: lote } = await supabase
+            .from("purchase_lots")
+            .select("quantity_remaining")
+            .eq("id", item.loteId)
+            .single();
+          if (!lote || Number(lote.quantity_remaining) < item.cantidad) {
+            setError(`Stock insuficiente en lote ${item.loteFecha}. Disponible: ${lote?.quantity_remaining || 0}, necesario: ${item.cantidad}`);
+            setGuardando(false);
+            return;
+          }
+        }
+      }
+
       if (editarId) {
-        // Restaurar stock de los items anteriores antes de borrar
         const { data: itemsAnteriores } = await supabase
           .from("sale_items")
           .select("lot_id, quantity")
@@ -197,12 +213,12 @@ export default function NuevaVentaPage() {
           }
         }
 
-        // Actualizar venta
         await supabase
           .from("sales")
           .update({
             customer_id: clienteId,
             sale_date: fecha,
+            folio: folio || null,
             total_amount: totalVenta,
             total_cost: totalCosto,
             payment_method: formaPago,
@@ -211,20 +227,9 @@ export default function NuevaVentaPage() {
           })
           .eq("id", editarId);
 
-        // Borrar items anteriores
         await supabase.from("sale_items").delete().eq("sale_id", editarId);
 
-        // Insertar nuevos items y descontar de lotes
         for (const item of items) {
-          await supabase.from("sale_items").insert({
-            sale_id: editarId,
-            product_id: item.productoId,
-            lot_id: item.loteId || null,
-            quantity: item.cantidad,
-            unit_price: item.precio,
-            unit_cost: item.costo,
-          });
-
           if (item.loteId) {
             const { data: lote } = await supabase
               .from("purchase_lots")
@@ -244,14 +249,23 @@ export default function NuevaVentaPage() {
                 .eq("id", item.loteId);
             }
           }
+
+          await supabase.from("sale_items").insert({
+            sale_id: editarId,
+            product_id: item.productoId,
+            lot_id: item.loteId || null,
+            quantity: item.cantidad,
+            unit_price: item.precio,
+            unit_cost: item.costo,
+          });
         }
       } else {
-        // Venta nueva
         const { data: venta, error: e1 } = await supabase
           .from("sales")
           .insert({
             customer_id: clienteId,
             sale_date: fecha,
+            folio: folio || null,
             total_amount: totalVenta,
             total_cost: totalCosto,
             payment_method: formaPago,
@@ -268,21 +282,6 @@ export default function NuevaVentaPage() {
         }
 
         for (const item of items) {
-          const { error: e2 } = await supabase.from("sale_items").insert({
-            sale_id: venta.id,
-            product_id: item.productoId,
-            lot_id: item.loteId,
-            quantity: item.cantidad,
-            unit_price: item.precio,
-            unit_cost: item.costo,
-          });
-
-          if (e2) {
-            setError("Error item: " + e2.message);
-            setGuardando(false);
-            return;
-          }
-
           if (item.loteId) {
             const { data: lote } = await supabase
               .from("purchase_lots")
@@ -301,6 +300,21 @@ export default function NuevaVentaPage() {
                 .update({ quantity_remaining: nuevoRemaining })
                 .eq("id", item.loteId);
             }
+          }
+
+          const { error: e2 } = await supabase.from("sale_items").insert({
+            sale_id: venta.id,
+            product_id: item.productoId,
+            lot_id: item.loteId,
+            quantity: item.cantidad,
+            unit_price: item.precio,
+            unit_cost: item.costo,
+          });
+
+          if (e2) {
+            setError("Error item: " + e2.message);
+            setGuardando(false);
+            return;
           }
         }
       }
@@ -339,7 +353,7 @@ export default function NuevaVentaPage() {
               <CardTitle>Datos de la venta</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-4">
                 <div className="space-y-2">
                   <Label>Cliente</Label>
                   <select
@@ -358,6 +372,14 @@ export default function NuevaVentaPage() {
                 <div className="space-y-2">
                   <Label>Fecha</Label>
                   <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Folio</Label>
+                  <Input
+                    value={folio}
+                    onChange={(e) => setFolio(e.target.value)}
+                    placeholder="Ej: 1482"
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Forma de pago</Label>

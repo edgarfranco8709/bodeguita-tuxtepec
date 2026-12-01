@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Package, DollarSign, Printer, Home as HomeIcon, AlertTriangle, Gift } from "lucide-react";
+import { Package, DollarSign, Printer, Home as HomeIcon, AlertTriangle, Gift, RefreshCw } from "lucide-react";
 
 type Producto = {
   id: string;
@@ -38,6 +38,7 @@ type MermaHistorial = {
   quantity: number;
   reason: string | null;
   created_at: string;
+  product_id: string;
   products: { name: string } | null;
 };
 
@@ -73,6 +74,7 @@ export default function InventarioPage() {
     setLoading(true);
     const hoy = new Date();
     const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().split("T")[0];
+    const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().split("T")[0];
 
     const { data: prods } = await supabase.from("products").select("id, name").order("name");
 
@@ -83,19 +85,42 @@ export default function InventarioPage() {
 
     const { data: lotesMes } = await supabase
       .from("purchase_lots")
-      .select("product_id, quantity_initial")
-      .gte("purchase_date", inicioMes);
+      .select("product_id, quantity_initial, supplier")
+      .gte("purchase_date", inicioMes)
+      .lte("purchase_date", finMes);
 
     const { data: inicial } = await supabase
       .from("initial_inventory")
       .select("product_id, quantity, unit_cost")
       .eq("month", mes);
 
-    const { data: ventas } = await supabase.from("sale_items").select("product_id, quantity");
+    const { data: ventasDelMes } = await supabase
+      .from("sales")
+      .select("id")
+      .gte("sale_date", inicioMes)
+      .lte("sale_date", finMes);
+
+    const ventaIds = ventasDelMes?.map((v) => v.id) || [];
+
+    let ventasMes: { product_id: string; quantity: number }[] = [];
+    if (ventaIds.length > 0) {
+      const { data: items } = await supabase
+        .from("sale_items")
+        .select("product_id, quantity")
+        .in("sale_id", ventaIds);
+      ventasMes = items || [];
+    }
+
+    // Merma del mes actual (desde merma_history)
+    const { data: mermaDelMes } = await supabase
+      .from("merma_history")
+      .select("product_id, quantity")
+      .gte("created_at", inicioMes)
+      .lte("created_at", finMes + "T23:59:59");
 
     const { data: mermaHist } = await supabase
       .from("merma_history")
-      .select("id, quantity, reason, created_at, products(name)")
+      .select("id, quantity, reason, created_at, product_id, products(name)")
       .order("created_at", { ascending: false })
       .limit(50);
 
@@ -106,11 +131,12 @@ export default function InventarioPage() {
     if (prods) {
       for (const prod of prods) {
         const lotesProd = lotesTodos?.filter((l) => l.product_id === prod.id) || [];
-        const stockReal = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
         const valorReal = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
-        const mermaProd = lotesProd.reduce((sum, l) => sum + Number(l.quantity_merma || 0), 0);
 
-        // Stock de bonificación (lotes con supplier que contenga "Bonificación" o "Bonificacion")
+        // Merma del mes actual (no acumulada)
+        const mermaMesProd = mermaDelMes?.filter((m) => m.product_id === prod.id) || [];
+        const mermaProd = mermaMesProd.reduce((sum, m) => sum + Number(m.quantity), 0);
+
         const lotesBonif = lotesProd.filter((l) => {
           const sup = (l.supplier || "").toLowerCase();
           return sup.includes("bonificación") || sup.includes("bonificacion");
@@ -121,11 +147,10 @@ export default function InventarioPage() {
         const stockInicial = Number(invInicial?.quantity || 0);
         const costoIni = Number(invInicial?.unit_cost || 0);
 
-        const lotesMesProd = lotesMes?.filter((l) => l.product_id === prod.id) || [];
-        const totalLotesMes = lotesMesProd.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
-        const totalCompras = Math.max(0, totalLotesMes - stockInicial);
+        const lotesMesProd = lotesMes?.filter((l) => l.product_id === prod.id && l.supplier !== "Inventario Inicial") || [];
+        const totalCompras = lotesMesProd.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
 
-        const ventasProd = ventas?.filter((v) => v.product_id === prod.id) || [];
+        const ventasProd = ventasMes.filter((v) => v.product_id === prod.id);
         const totalVentas = ventasProd.reduce((sum, v) => sum + Number(v.quantity), 0);
 
         const stockFormula = stockInicial + totalCompras - totalVentas - mermaProd;
@@ -155,6 +180,53 @@ export default function InventarioPage() {
     setTodosLotes(lotesTodos || []);
     setHistorialMerma(mermaHist || []);
     setLoading(false);
+  }
+
+  async function generarInventarioInicial() {
+    if (!confirm("¿Generar inventario inicial de " + mes + " desde el stock actual de los lotes?")) return;
+
+    const { data: lotes } = await supabase
+      .from("purchase_lots")
+      .select("product_id, quantity_remaining, unit_cost");
+
+    if (!lotes || lotes.length === 0) {
+      alert("No hay lotes");
+      return;
+    }
+
+    const stockPorProducto: Record<string, { cantidad: number; valor: number }> = {};
+    for (const lote of lotes) {
+      if (!stockPorProducto[lote.product_id]) {
+        stockPorProducto[lote.product_id] = { cantidad: 0, valor: 0 };
+      }
+      stockPorProducto[lote.product_id].cantidad += Number(lote.quantity_remaining);
+      stockPorProducto[lote.product_id].valor += Number(lote.quantity_remaining) * Number(lote.unit_cost);
+    }
+
+    const registros = Object.entries(stockPorProducto)
+      .filter(([_, data]) => data.cantidad > 0)
+      .map(([productId, data]) => ({
+        product_id: productId,
+        quantity: data.cantidad,
+        unit_cost: data.cantidad > 0 ? data.valor / data.cantidad : 0,
+        month: mes,
+      }));
+
+    if (registros.length === 0) {
+      alert("No hay stock para generar inventario inicial");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("initial_inventory")
+      .upsert(registros, { onConflict: "product_id,month" });
+
+    if (error) {
+      alert("Error: " + error.message);
+    } else {
+      alert("Inventario inicial generado: " + registros.length + " productos");
+      cargar();
+    }
   }
 
   async function guardarInicial() {
@@ -198,6 +270,18 @@ export default function InventarioPage() {
     const hoy = new Date().toISOString().split("T")[0];
 
     for (const ini of iniciales) {
+      const { data: existente } = await supabase
+        .from("purchase_lots")
+        .select("id")
+        .eq("product_id", ini.product_id)
+        .eq("supplier", "Inventario Inicial")
+        .gte("purchase_date", hoy.substring(0, 7) + "-01")
+        .limit(1);
+
+      if (existente && existente.length > 0) {
+        continue;
+      }
+
       await supabase.from("purchase_lots").insert({
         product_id: ini.product_id,
         quantity_initial: ini.quantity,
@@ -221,16 +305,24 @@ export default function InventarioPage() {
       return;
     }
 
-    const lote = lotesMerma.find((l) => l.id === loteSeleccionado);
-    if (!lote) return;
+    const { data: loteDB } = await supabase
+      .from("purchase_lots")
+      .select("quantity_remaining, quantity_merma, product_id")
+      .eq("id", loteSeleccionado)
+      .single();
 
-    if (Number(cantidadMerma) > lote.quantity_remaining) {
-      alert("La merma no puede ser mayor al disponible");
+    if (!loteDB) {
+      alert("Lote no encontrado");
       return;
     }
 
-    const nuevaMerma = Number(lote.quantity_merma || 0) + Number(cantidadMerma);
-    const nuevoRemaining = lote.quantity_remaining - Number(cantidadMerma);
+    if (Number(cantidadMerma) > Number(loteDB.quantity_remaining)) {
+      alert(`La merma (${cantidadMerma}) no puede ser mayor al disponible (${loteDB.quantity_remaining})`);
+      return;
+    }
+
+    const nuevaMerma = Number(loteDB.quantity_merma || 0) + Number(cantidadMerma);
+    const nuevoRemaining = Number(loteDB.quantity_remaining) - Number(cantidadMerma);
 
     const { error } = await supabase
       .from("purchase_lots")
@@ -244,7 +336,7 @@ export default function InventarioPage() {
 
     await supabase.from("merma_history").insert({
       lot_id: loteSeleccionado,
-      product_id: lote.product_id,
+      product_id: loteDB.product_id,
       quantity: Number(cantidadMerma),
       reason: motivoMerma || null,
     });
@@ -300,7 +392,7 @@ export default function InventarioPage() {
             <p className="text-muted-foreground">Stock actual y valor de inventario</p>
           </div>
         </div>
-        <div className="flex gap-2 print:hidden">
+        <div className="flex gap-2 print:hidden flex-wrap">
           <Button variant="outline" size="icon" onClick={imprimir}>
             <Printer className="h-4 w-4" />
           </Button>
@@ -315,6 +407,9 @@ export default function InventarioPage() {
           </Button>
           <Button variant="outline" onClick={() => setMostrarFormInicial(!mostrarFormInicial)}>
             + Inventario Inicial
+          </Button>
+          <Button variant="default" onClick={generarInventarioInicial}>
+            <RefreshCw className="h-4 w-4 mr-2" /> Generar Inicial
           </Button>
           <Button onClick={trasladarALotes}>
             Trasladar a Lotes
@@ -550,12 +645,12 @@ export default function InventarioPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Merma total</CardTitle>
+            <CardTitle className="text-sm font-medium">Merma del mes</CardTitle>
             <AlertTriangle className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-red-600">{mermaTotal.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">cartones</p>
+            <p className="text-xs text-muted-foreground">cartones este mes</p>
           </CardContent>
         </Card>
         <Card className="bg-blue-50 border-blue-200">
@@ -592,7 +687,7 @@ export default function InventarioPage() {
                 <th className="text-right py-3">Inv. inicial</th>
                 <th className="text-right py-3">Compras</th>
                 <th className="text-right py-3">Ventas</th>
-                <th className="text-right py-3">Merma</th>
+                <th className="text-right py-3">Merma mes</th>
                 <th className="text-right py-3">Stock actual</th>
                 <th className="text-right py-3 text-blue-600">Stock Bonif.</th>
                 <th className="text-right py-3">Valor actual</th>
