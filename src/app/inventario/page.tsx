@@ -85,14 +85,9 @@ export default function InventarioPage() {
 
     const { data: lotesMes } = await supabase
       .from("purchase_lots")
-      .select("product_id, quantity_initial, supplier")
+      .select("product_id, quantity_initial, supplier, unit_cost")
       .gte("purchase_date", inicioMes)
       .lte("purchase_date", finMes);
-
-    const { data: inicial } = await supabase
-      .from("initial_inventory")
-      .select("product_id, quantity, unit_cost")
-      .eq("month", mes);
 
     const { data: ventasDelMes } = await supabase
       .from("sales")
@@ -111,7 +106,6 @@ export default function InventarioPage() {
       ventasMes = items || [];
     }
 
-    // Merma del mes actual (desde merma_history)
     const { data: mermaDelMes } = await supabase
       .from("merma_history")
       .select("product_id, quantity")
@@ -132,8 +126,8 @@ export default function InventarioPage() {
       for (const prod of prods) {
         const lotesProd = lotesTodos?.filter((l) => l.product_id === prod.id) || [];
         const valorReal = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
+        const stockReal = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
 
-        // Merma del mes actual (no acumulada)
         const mermaMesProd = mermaDelMes?.filter((m) => m.product_id === prod.id) || [];
         const mermaProd = mermaMesProd.reduce((sum, m) => sum + Number(m.quantity), 0);
 
@@ -143,22 +137,24 @@ export default function InventarioPage() {
         });
         const stockBonif = lotesBonif.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
 
-        const invInicial = inicial?.find((i) => i.product_id === prod.id);
-        const stockInicial = Number(invInicial?.quantity || 0);
-        const costoIni = Number(invInicial?.unit_cost || 0);
+        // Inventario inicial = lotes del mes con supplier "Inventario Inicial"
+        const lotesMesProd = lotesMes?.filter((l) => l.product_id === prod.id) || [];
+        const lotesInvInicial = lotesMesProd.filter((l) => (l.supplier || "").includes("Inventario Inicial"));
+        const stockInicial = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
+        const valorIni = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial) * Number(l.unit_cost), 0);
+        const costoIni = stockInicial > 0 ? valorIni / stockInicial : 0;
 
-        const lotesMesProd = lotesMes?.filter((l) => l.product_id === prod.id && l.supplier !== "Inventario Inicial") || [];
-        const totalCompras = lotesMesProd.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
+        // Compras = lotes del mes que NO son inventario inicial
+        const lotesCompras = lotesMesProd.filter((l) => !(l.supplier || "").includes("Inventario Inicial"));
+        const totalCompras = lotesCompras.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
 
         const ventasProd = ventasMes.filter((v) => v.product_id === prod.id);
         const totalVentas = ventasProd.reduce((sum, v) => sum + Number(v.quantity), 0);
 
-        const stockFormula = stockInicial + totalCompras - totalVentas - mermaProd;
-
         productosConStock.push({
           id: prod.id,
           name: prod.name,
-          stock_actual: stockFormula,
+          stock_actual: stockReal,
           valor_actual: valorReal,
           inv_inicial: stockInicial,
           costo_inicial: costoIni,
@@ -187,23 +183,35 @@ export default function InventarioPage() {
 
     const { data: lotes } = await supabase
       .from("purchase_lots")
-      .select("product_id, quantity_remaining, unit_cost");
+      .select("product_id, quantity_remaining, unit_cost, supplier");
 
     if (!lotes || lotes.length === 0) {
       alert("No hay lotes");
       return;
     }
 
-    const stockPorProducto: Record<string, { cantidad: number; valor: number }> = {};
+    const stockNormal: Record<string, { cantidad: number; valor: number }> = {};
+    const stockBonif: Record<string, number> = {};
+
     for (const lote of lotes) {
-      if (!stockPorProducto[lote.product_id]) {
-        stockPorProducto[lote.product_id] = { cantidad: 0, valor: 0 };
+      const cant = Number(lote.quantity_remaining);
+      if (cant <= 0) continue;
+
+      const esBonif = Number(lote.unit_cost) === 0 ||
+                      (lote.supplier || "").toLowerCase().includes("bonif");
+
+      if (esBonif) {
+        stockBonif[lote.product_id] = (stockBonif[lote.product_id] || 0) + cant;
+      } else {
+        if (!stockNormal[lote.product_id]) {
+          stockNormal[lote.product_id] = { cantidad: 0, valor: 0 };
+        }
+        stockNormal[lote.product_id].cantidad += cant;
+        stockNormal[lote.product_id].valor += cant * Number(lote.unit_cost);
       }
-      stockPorProducto[lote.product_id].cantidad += Number(lote.quantity_remaining);
-      stockPorProducto[lote.product_id].valor += Number(lote.quantity_remaining) * Number(lote.unit_cost);
     }
 
-    const registros = Object.entries(stockPorProducto)
+    const registrosNormales = Object.entries(stockNormal)
       .filter(([_, data]) => data.cantidad > 0)
       .map(([productId, data]) => ({
         product_id: productId,
@@ -212,19 +220,31 @@ export default function InventarioPage() {
         month: mes,
       }));
 
-    if (registros.length === 0) {
+    const registrosBonif = Object.entries(stockBonif)
+      .filter(([_, cant]) => cant > 0)
+      .map(([productId, cant]) => ({
+        product_id: productId,
+        quantity: cant,
+        unit_cost: 0,
+        month: mes + "-bonif",
+      }));
+
+    const todos = [...registrosNormales, ...registrosBonif];
+
+    if (todos.length === 0) {
       alert("No hay stock para generar inventario inicial");
       return;
     }
 
-    const { error } = await supabase
-      .from("initial_inventory")
-      .upsert(registros, { onConflict: "product_id,month" });
+    await supabase.from("initial_inventory").delete().eq("month", mes);
+    await supabase.from("initial_inventory").delete().eq("month", mes + "-bonif");
+
+    const { error } = await supabase.from("initial_inventory").insert(todos);
 
     if (error) {
       alert("Error: " + error.message);
     } else {
-      alert("Inventario inicial generado: " + registros.length + " productos");
+      alert("Inventario inicial generado: " + registrosNormales.length + " productos normales + " + registrosBonif.length + " con bonificación (costo $0)");
       cargar();
     }
   }
@@ -255,32 +275,37 @@ export default function InventarioPage() {
   }
 
   async function trasladarALotes() {
-    if (!confirm("¿Trasladar el inventario inicial a lotes para venta?")) return;
+    if (!confirm("¿Trasladar el inventario inicial a lotes para venta? Esto pondrá en 0 los lotes anteriores.")) return;
 
-    const { data: iniciales } = await supabase
+    const { data: normales } = await supabase
       .from("initial_inventory")
       .select("*")
       .eq("month", mes);
 
-    if (!iniciales || iniciales.length === 0) {
-      alert("No hay inventario inicial capturado");
-      return;
-    }
+    const { data: bonifs } = await supabase
+      .from("initial_inventory")
+      .select("*")
+      .eq("month", mes + "-bonif");
 
     const hoy = new Date().toISOString().split("T")[0];
+    const inicioMes = hoy.substring(0, 7) + "-01";
 
-    for (const ini of iniciales) {
+    await supabase
+      .from("purchase_lots")
+      .update({ quantity_remaining: 0 })
+      .lt("purchase_date", inicioMes)
+      .gt("quantity_remaining", 0);
+
+    for (const ini of normales || []) {
       const { data: existente } = await supabase
         .from("purchase_lots")
         .select("id")
         .eq("product_id", ini.product_id)
         .eq("supplier", "Inventario Inicial")
-        .gte("purchase_date", hoy.substring(0, 7) + "-01")
+        .gte("purchase_date", inicioMes)
         .limit(1);
 
-      if (existente && existente.length > 0) {
-        continue;
-      }
+      if (existente && existente.length > 0) continue;
 
       await supabase.from("purchase_lots").insert({
         product_id: ini.product_id,
@@ -295,7 +320,31 @@ export default function InventarioPage() {
       });
     }
 
-    alert("Inventario inicial trasladado a lotes");
+    for (const ini of bonifs || []) {
+      const { data: existente } = await supabase
+        .from("purchase_lots")
+        .select("id")
+        .eq("product_id", ini.product_id)
+        .eq("supplier", "Inventario Inicial - Bonificación")
+        .gte("purchase_date", inicioMes)
+        .limit(1);
+
+      if (existente && existente.length > 0) continue;
+
+      await supabase.from("purchase_lots").insert({
+        product_id: ini.product_id,
+        quantity_initial: ini.quantity,
+        quantity_remaining: ini.quantity,
+        unit_cost: 0,
+        purchase_date: hoy,
+        supplier: "Inventario Inicial - Bonificación",
+        payment_method: "Efectivo",
+        cash_amount: 0,
+        bank_amount: 0,
+      });
+    }
+
+    alert("Inventario inicial trasladado. Lotes anteriores puestos en 0.");
     cargar();
   }
 
@@ -317,7 +366,7 @@ export default function InventarioPage() {
     }
 
     if (Number(cantidadMerma) > Number(loteDB.quantity_remaining)) {
-      alert(`La merma (${cantidadMerma}) no puede ser mayor al disponible (${loteDB.quantity_remaining})`);
+      alert("La merma (" + cantidadMerma + ") no puede ser mayor al disponible (" + loteDB.quantity_remaining + ")");
       return;
     }
 

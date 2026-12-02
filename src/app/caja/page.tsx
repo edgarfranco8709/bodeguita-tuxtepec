@@ -44,27 +44,38 @@ export default function CajaPage() {
   const [filtroFuente, setFiltroFuente] = useState<FiltroFuente>("todos");
 
   useEffect(() => {
-    const hoy = new Date().toISOString().split("T")[0];
-    setFecha(hoy);
+    const hoy = new Date();
+    const year = hoy.getFullYear();
+    const month = String(hoy.getMonth() + 1).padStart(2, "0");
+    const day = String(hoy.getDate()).padStart(2, "0");
+    setFecha(`${year}-${month}-${day}`);
   }, []);
+
+  function formatoLocal(fecha: Date) {
+    const year = fecha.getFullYear();
+    const month = String(fecha.getMonth() + 1).padStart(2, "0");
+    const day = String(fecha.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
 
   function obtenerRango(filtro: Filtro) {
     const hoy = new Date();
-    hoy.setHours(0, 0, 0, 0);
+
     if (filtro === "hoy") {
-      return { inicio: hoy.toISOString().split("T")[0], fin: hoy.toISOString().split("T")[0] };
+      const fechaHoy = formatoLocal(hoy);
+      return { inicio: fechaHoy, fin: fechaHoy };
     }
     if (filtro === "semana") {
       const inicio = new Date(hoy);
       inicio.setDate(hoy.getDate() - hoy.getDay());
       const fin = new Date(inicio);
       fin.setDate(inicio.getDate() + 6);
-      return { inicio: inicio.toISOString().split("T")[0], fin: fin.toISOString().split("T")[0] };
+      return { inicio: formatoLocal(inicio), fin: formatoLocal(fin) };
     }
     if (filtro === "mes") {
       const inicio = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
       const fin = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
-      return { inicio: inicio.toISOString().split("T")[0], fin: fin.toISOString().split("T")[0] };
+      return { inicio: formatoLocal(inicio), fin: formatoLocal(fin) };
     }
     return { inicio: fechaInicio, fin: fechaFin };
   }
@@ -77,12 +88,10 @@ export default function CajaPage() {
     setLoading(true);
 
     const { data: caja } = await supabase.from("cash_balance").select("*").single();
-    const inicialEf = Number(caja?.cash_balance || 0);
-    const inicialBa = Number(caja?.bank_balance || 0);
-    setSaldoInicialEf(inicialEf);
-    setSaldoInicialBa(inicialBa);
-    setSaldoEfectivoEdit(String(inicialEf));
-    setSaldoBancoEdit(String(inicialBa));
+    const saldoBaseEf = Number(caja?.cash_balance || 0);
+    const saldoBaseBa = Number(caja?.bank_balance || 0);
+    setSaldoEfectivoEdit(String(saldoBaseEf));
+    setSaldoBancoEdit(String(saldoBaseBa));
 
     const { data: ventas } = await supabase.from("sales").select("id, sale_date, total_amount, cash_amount, bank_amount, payment_method");
     const { data: compras } = await supabase.from("purchase_lots").select("id, purchase_date, quantity_initial, unit_cost, cash_amount, bank_amount, payment_method, supplier").or("supplier.is.null,supplier.not.ilike.%inventario%");
@@ -122,6 +131,29 @@ export default function CajaPage() {
     if (movs) todosMovimientos.push(...movs);
 
     const rango = obtenerRango(filtro);
+
+    // Calcular saldo inicial del período = saldo base + movimientos ANTES del período
+    let movimientosAntes = 0;
+    let movimientosAntesBa = 0;
+    todosMovimientos.forEach((m) => {
+      const fechaMov = m.movement_date?.split("T")[0] || "";
+      if (rango.inicio && fechaMov < rango.inicio) {
+        if (m.source === "efectivo") {
+          if (m.type === "entrada") movimientosAntes += Number(m.amount);
+          else if (m.type === "salida") movimientosAntes -= Number(m.amount);
+        } else if (m.source === "banco") {
+          if (m.type === "entrada") movimientosAntesBa += Number(m.amount);
+          else if (m.type === "salida") movimientosAntesBa -= Number(m.amount);
+        }
+      }
+    });
+
+    const inicialEfPeriodo = saldoBaseEf + movimientosAntes;
+    const inicialBaPeriodo = saldoBaseBa + movimientosAntesBa;
+    setSaldoInicialEf(inicialEfPeriodo);
+    setSaldoInicialBa(inicialBaPeriodo);
+
+    // Filtrar movimientos del período
     let movimientosFiltrados = todosMovimientos.filter((m) => {
       const fechaMov = m.movement_date?.split("T")[0] || "";
       if (rango.inicio && fechaMov < rango.inicio) return false;
@@ -133,15 +165,9 @@ export default function CajaPage() {
       movimientosFiltrados = movimientosFiltrados.filter((m) => m.source === filtroFuente);
     }
 
+    // Calcular entradas y salidas del período
     let entradasEf = 0, entradasBa = 0, salidasEf = 0, salidasBa = 0;
-    const movimientosPeriodo = todosMovimientos.filter((m) => {
-      const fechaMov = m.movement_date?.split("T")[0] || "";
-      if (rango.inicio && fechaMov < rango.inicio) return false;
-      if (rango.fin && fechaMov > rango.fin) return false;
-      return true;
-    });
-
-    movimientosPeriodo.forEach((m) => {
+    movimientosFiltrados.forEach((m) => {
       if (m.type === "entrada") {
         if (m.source === "efectivo") entradasEf += Number(m.amount);
         else entradasBa += Number(m.amount);
@@ -151,8 +177,8 @@ export default function CajaPage() {
       }
     });
 
-    const saldoEfFinal = inicialEf + entradasEf - salidasEf;
-    const saldoBaFinal = inicialBa + entradasBa - salidasBa;
+    const saldoEfFinal = inicialEfPeriodo + entradasEf - salidasEf;
+    const saldoBaFinal = inicialBaPeriodo + entradasBa - salidasBa;
 
     setSaldoEfectivo(saldoEfFinal);
     setSaldoBanco(saldoBaFinal);
@@ -254,20 +280,8 @@ export default function CajaPage() {
       Monto: Math.round(Number(m.amount)),
     }));
 
-    data.push({
-      Fecha: "",
-      Tipo: "",
-      Fuente: "",
-      Descripción: "TOTAL ENTRADAS",
-      Monto: Math.round(totalEntradas),
-    });
-    data.push({
-      Fecha: "",
-      Tipo: "",
-      Fuente: "",
-      Descripción: "TOTAL SALIDAS",
-      Monto: Math.round(totalSalidas),
-    });
+    data.push({ Fecha: "", Tipo: "", Fuente: "", Descripción: "TOTAL ENTRADAS", Monto: Math.round(totalEntradas) });
+    data.push({ Fecha: "", Tipo: "", Fuente: "", Descripción: "TOTAL SALIDAS", Monto: Math.round(totalSalidas) });
 
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -303,7 +317,6 @@ export default function CajaPage() {
         </div>
       </div>
 
-      {/* Tarjeta Total Caja */}
       <Card className="bg-slate-900 text-white">
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <CardTitle className="text-sm font-medium text-slate-300">Total Caja</CardTitle>
@@ -317,7 +330,6 @@ export default function CajaPage() {
         </CardContent>
       </Card>
 
-      {/* Tarjetas Efectivo y Banco */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">

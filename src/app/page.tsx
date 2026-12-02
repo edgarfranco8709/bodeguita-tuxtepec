@@ -36,32 +36,33 @@ export default function DashboardPage() {
 
   const metaGrupoModelo = 12500;
 
+  function formatoLocal(fecha: Date) {
+    const year = fecha.getFullYear();
+    const month = String(fecha.getMonth() + 1).padStart(2, "0");
+    const day = String(fecha.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
   function obtenerRango(filtro: Filtro) {
     const hoy = new Date();
-    hoy.setHours(0, 0, 0, 0);
-    if (filtro === "hoy") return { inicio: hoy.toISOString().split("T")[0], fin: hoy.toISOString().split("T")[0] };
+
+    if (filtro === "hoy") {
+      const fechaHoy = formatoLocal(hoy);
+      return { inicio: fechaHoy, fin: fechaHoy };
+    }
     if (filtro === "semana") {
       const inicio = new Date(hoy);
       inicio.setDate(hoy.getDate() - hoy.getDay());
       const fin = new Date(inicio);
       fin.setDate(inicio.getDate() + 6);
-      return { inicio: inicio.toISOString().split("T")[0], fin: fin.toISOString().split("T")[0] };
+      return { inicio: formatoLocal(inicio), fin: formatoLocal(fin) };
     }
     if (filtro === "mes") {
       const inicio = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
       const fin = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
-      return { inicio: inicio.toISOString().split("T")[0], fin: fin.toISOString().split("T")[0] };
+      return { inicio: formatoLocal(inicio), fin: formatoLocal(fin) };
     }
     return { inicio: fechaInicio, fin: fechaFin };
-  }
-
-  function obtenerMesDelRango(inicio: string) {
-    if (!inicio) {
-      const hoy = new Date();
-      return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
-    }
-    const partes = inicio.split("-");
-    return `${partes[0]}-${partes[1]}`;
   }
 
   async function cargar() {
@@ -69,10 +70,8 @@ export default function DashboardPage() {
     setError("");
     try {
       const rango = obtenerRango(filtro);
-      const mesFiltro = obtenerMesDelRango(rango.inicio);
-
-      const inicioFiltro = rango.inicio || new Date().toISOString().split("T")[0];
-      const finFiltro = rango.fin || new Date().toISOString().split("T")[0];
+      const inicioFiltro = rango.inicio || formatoLocal(new Date());
+      const finFiltro = rango.fin || formatoLocal(new Date());
 
       const [
         { data: ventas },
@@ -81,68 +80,55 @@ export default function DashboardPage() {
         { data: lotes },
         { data: prods },
         { data: comprasGM },
-        { data: bonif },
-        { data: inicial },
-        { data: ventasItems },
+        { data: bonifTodos },
       ] = await Promise.all([
         supabase.from("sales").select("id, total_amount, total_cost, customer_id, sale_date, customers(name)").gte("sale_date", rango.inicio).lte("sale_date", rango.fin),
         supabase.from("sale_items").select("sale_id, quantity, unit_price, unit_cost, lot_id"),
         supabase.from("expenses").select("amount").gte("expense_date", rango.inicio).lte("expense_date", rango.fin),
-        supabase.from("purchase_lots").select("id, product_id, quantity_initial, quantity_remaining, quantity_merma, unit_cost, supplier, purchase_date"),
+        supabase.from("purchase_lots").select("id, product_id, quantity_initial, quantity_remaining, unit_cost, supplier, purchase_date"),
         supabase.from("products").select("id, name"),
         supabase.from("purchase_lots").select("quantity_initial").gte("purchase_date", inicioFiltro).lte("purchase_date", finFiltro).eq("supplier", "Grupo Modelo Tuxtepec"),
-        supabase.from("purchase_lots").select("id, quantity_initial, product_id, unit_cost").gte("purchase_date", inicioFiltro).lte("purchase_date", finFiltro).eq("supplier", "Grupo Modelo Tuxtepec-Bonificación"),
-        supabase.from("initial_inventory").select("product_id, quantity, unit_cost").eq("month", mesFiltro),
-        supabase.from("sale_items").select("product_id, quantity"),
+        supabase.from("purchase_lots").select("id, quantity_initial, product_id, unit_cost, purchase_date").eq("supplier", "Grupo Modelo Tuxtepec-Bonificación"),
       ]);
 
       let stockTotalCalc = 0;
       let valorTotalCalc = 0;
+      let invInicialCalc = 0;
       const bajos: { name: string; stock: number }[] = [];
 
-      if (prods) {
+      if (prods && lotes) {
         for (const prod of prods) {
-          const lotesProd = lotes?.filter((l) => l.product_id === prod.id) || [];
-          const mermaProd = lotesProd.reduce((sum, l) => sum + Number(l.quantity_merma || 0), 0);
+          const lotesProd = lotes.filter((l) => l.product_id === prod.id);
+          const stockProd = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
           const valorProd = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
+          
+          const lotesInvInicial = lotesProd.filter((l) => (l.supplier || "").includes("Inventario Inicial"));
+          const invInicialProd = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
 
-          const invInicial = inicial?.find((i) => i.product_id === prod.id);
-          const stockInicial = Number(invInicial?.quantity || 0);
-
-          const lotesMesProd = lotes?.filter((l) => l.product_id === prod.id && l.purchase_date >= inicioFiltro) || [];
-          const totalLotesMes = lotesMesProd.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
-          const totalCompras = Math.max(0, totalLotesMes - stockInicial);
-
-          const ventasProd = ventasItems?.filter((v) => v.product_id === prod.id) || [];
-          const totalVentas = ventasProd.reduce((sum, v) => sum + Number(v.quantity), 0);
-
-          const stockFormula = Math.max(0, stockInicial + totalCompras - totalVentas - mermaProd);
-          stockTotalCalc += stockFormula;
+          stockTotalCalc += stockProd;
           valorTotalCalc += valorProd;
+          invInicialCalc += invInicialProd;
 
-          if (stockFormula > 0 && stockFormula < 50) {
-            bajos.push({ name: prod.name, stock: stockFormula });
+          if (stockProd > 0 && stockProd < 50) {
+            bajos.push({ name: prod.name, stock: stockProd });
           }
         }
       }
 
       setStockTotal(stockTotalCalc);
       setValorInventario(valorTotalCalc);
+      setInventarioInicial(invInicialCalc);
       setProductosBajos(bajos);
-
-      let stockInicialTotal = 0;
-      if (inicial) {
-        stockInicialTotal = inicial.reduce((sum, i) => sum + Number(i.quantity), 0);
-      }
-      setInventarioInicial(stockInicialTotal);
 
       setCartonesGrupoModelo(comprasGM ? comprasGM.reduce((sum, c) => sum + Number(c.quantity_initial), 0) : 0);
 
-      const idsLotesBonif = new Set(bonif?.map((b) => b.id) || []);
-      if (bonif && bonif.length > 0) {
-        const totalCartones = bonif.reduce((sum, b) => sum + Number(b.quantity_initial), 0);
+      const idsLotesBonif = new Set(bonifTodos?.map((b) => b.id) || []);
+      
+      const bonifDelMes = bonifTodos?.filter((b) => b.purchase_date >= inicioFiltro && b.purchase_date <= finFiltro) || [];
+      if (bonifDelMes.length > 0) {
+        const totalCartones = bonifDelMes.reduce((sum, b) => sum + Number(b.quantity_initial), 0);
         setBonificacion(totalCartones);
-        const valorTotal = bonif.reduce((sum, b) => sum + Number(b.quantity_initial) * Number(b.unit_cost || 0), 0);
+        const valorTotal = bonifDelMes.reduce((sum, b) => sum + Number(b.quantity_initial) * Number(b.unit_cost || 0), 0);
         setBonificacionValor(valorTotal);
       } else {
         setBonificacion(0);

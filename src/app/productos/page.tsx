@@ -27,30 +27,17 @@ export default function ProductosPage() {
 
   async function cargar() {
     const { data: prods } = await supabase.from("products").select("id, name").order("name");
-    const { data: lotes } = await supabase.from("purchase_lots").select("product_id, quantity_initial, quantity_remaining, quantity_merma, unit_cost");
-    const { data: inicial } = await supabase.from("initial_inventory").select("product_id, quantity, unit_cost");
-    const { data: ventasItems } = await supabase.from("sale_items").select("product_id, quantity");
+    const { data: lotes } = await supabase.from("purchase_lots").select("product_id, quantity_remaining, unit_cost");
 
     const productosConStock = (prods || []).map((p) => {
       const lotesProd = lotes?.filter((l) => l.product_id === p.id) || [];
-      const totalLotes = lotesProd.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
-      const mermaProd = lotesProd.reduce((sum, l) => sum + Number(l.quantity_merma || 0), 0);
-      const valorLotes = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
-
-      const invInicial = inicial?.find((i) => i.product_id === p.id);
-      const stockInicial = Number(invInicial?.quantity || 0);
-
-      const totalCompras = Math.max(0, totalLotes - stockInicial);
-
-      const ventasProd = ventasItems?.filter((v) => v.product_id === p.id) || [];
-      const totalVentas = ventasProd.reduce((sum, v) => sum + Number(v.quantity), 0);
-
-      const stockCalculado = Math.max(0, stockInicial + totalCompras - totalVentas - mermaProd);
+      const stock = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
+      const valor = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
 
       return {
         ...p,
-        stock: stockCalculado,
-        valor: valorLotes,
+        stock,
+        valor,
       };
     });
 

@@ -20,8 +20,15 @@ export default function CierrePage() {
   const [saldoEfectivo, setSaldoEfectivo] = useState(0);
   const [saldoBanco, setSaldoBanco] = useState(0);
 
+  function formatoLocal(fecha: Date) {
+    const year = fecha.getFullYear();
+    const month = String(fecha.getMonth() + 1).padStart(2, "0");
+    const day = String(fecha.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
   useEffect(() => {
-    const hoy = new Date().toISOString().split("T")[0];
+    const hoy = formatoLocal(new Date());
     setFecha(hoy);
   }, []);
 
