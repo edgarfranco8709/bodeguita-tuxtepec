@@ -55,17 +55,24 @@ export default function DashboardPage() {
     return { inicio: fechaInicio, fin: fechaFin };
   }
 
+  function obtenerMesDelRango(inicio: string) {
+    if (!inicio) {
+      const hoy = new Date();
+      return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
+    }
+    const partes = inicio.split("-");
+    return `${partes[0]}-${partes[1]}`;
+  }
+
   async function cargar() {
     setLoading(true);
     setError("");
     try {
       const rango = obtenerRango(filtro);
-      const hoy = new Date();
-      const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
+      const mesFiltro = obtenerMesDelRango(rango.inicio);
 
-      // Para bonificación y Grupo Modelo usamos el rango filtrado
-      const inicioFiltro = rango.inicio || new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().split("T")[0];
-      const finFiltro = rango.fin || new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().split("T")[0];
+      const inicioFiltro = rango.inicio || new Date().toISOString().split("T")[0];
+      const finFiltro = rango.fin || new Date().toISOString().split("T")[0];
 
       const [
         { data: ventas },
@@ -85,7 +92,7 @@ export default function DashboardPage() {
         supabase.from("products").select("id, name"),
         supabase.from("purchase_lots").select("quantity_initial").gte("purchase_date", inicioFiltro).lte("purchase_date", finFiltro).eq("supplier", "Grupo Modelo Tuxtepec"),
         supabase.from("purchase_lots").select("id, quantity_initial, product_id, unit_cost").gte("purchase_date", inicioFiltro).lte("purchase_date", finFiltro).eq("supplier", "Grupo Modelo Tuxtepec-Bonificación"),
-        supabase.from("initial_inventory").select("product_id, quantity, unit_cost").eq("month", mes),
+        supabase.from("initial_inventory").select("product_id, quantity, unit_cost").eq("month", mesFiltro),
         supabase.from("sale_items").select("product_id, quantity"),
       ]);
 
