@@ -23,6 +23,7 @@ export default function DashboardPage() {
   const [stockTotal, setStockTotal] = useState(0);
   const [valorInventario, setValorInventario] = useState(0);
   const [inventarioInicial, setInventarioInicial] = useState(0);
+  const [valorInventarioInicial, setValorInventarioInicial] = useState(0);
   const [bonificacion, setBonificacion] = useState(0);
   const [bonificacionValor, setBonificacionValor] = useState(0);
   const [utilidadBonificacion, setUtilidadBonificacion] = useState(0);
@@ -94,6 +95,7 @@ export default function DashboardPage() {
       let stockTotalCalc = 0;
       let valorTotalCalc = 0;
       let invInicialCalc = 0;
+      let valorInvInicialCalc = 0;
       const bajos: { name: string; stock: number }[] = [];
 
       if (prods && lotes) {
@@ -104,10 +106,12 @@ export default function DashboardPage() {
           
           const lotesInvInicial = lotesProd.filter((l) => (l.supplier || "").includes("Inventario Inicial"));
           const invInicialProd = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
+          const valorInvInicialProd = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial) * Number(l.unit_cost), 0);
 
           stockTotalCalc += stockProd;
           valorTotalCalc += valorProd;
           invInicialCalc += invInicialProd;
+          valorInvInicialCalc += valorInvInicialProd;
 
           if (stockProd > 0 && stockProd < 50) {
             bajos.push({ name: prod.name, stock: stockProd });
@@ -118,6 +122,7 @@ export default function DashboardPage() {
       setStockTotal(stockTotalCalc);
       setValorInventario(valorTotalCalc);
       setInventarioInicial(invInicialCalc);
+      setValorInventarioInicial(valorInvInicialCalc);
       setProductosBajos(bajos);
 
       setCartonesGrupoModelo(comprasGM ? comprasGM.reduce((sum, c) => sum + Number(c.quantity_initial), 0) : 0);
@@ -249,7 +254,7 @@ export default function DashboardPage() {
         <Card><CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Número de ventas</CardTitle><ShoppingCart className="h-4 w-4 text-muted-foreground" /></CardHeader><CardContent><div className="text-2xl font-bold">{numeroVentas}</div></CardContent></Card>
         <Card><CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Clientes activos</CardTitle><Users className="h-4 w-4 text-muted-foreground" /></CardHeader><CardContent><div className="text-2xl font-bold">{numeroClientes}</div></CardContent></Card>
         <Card><CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Stock actual</CardTitle><Package className="h-4 w-4 text-muted-foreground" /></CardHeader><CardContent><div className="text-2xl font-bold">{stockTotal.toLocaleString()}</div><p className="text-xs text-muted-foreground">${Math.round(valorInventario).toLocaleString()}</p></CardContent></Card>
-        <Card><CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Inventario inicial</CardTitle><Package className="h-4 w-4 text-muted-foreground" /></CardHeader><CardContent><div className="text-2xl font-bold">{inventarioInicial.toLocaleString()}</div><p className="text-xs text-muted-foreground">cartones al inicio del mes</p></CardContent></Card>
+        <Card><CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Inventario inicial</CardTitle><Package className="h-4 w-4 text-muted-foreground" /></CardHeader><CardContent><div className="text-2xl font-bold">{inventarioInicial.toLocaleString()}</div><p className="text-xs text-muted-foreground">${Math.round(valorInventarioInicial).toLocaleString()}</p></CardContent></Card>
         <Card><CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm font-medium">Bonificación</CardTitle><Package className="h-4 w-4 text-muted-foreground" /></CardHeader><CardContent><div className="text-2xl font-bold text-green-600">{bonificacion.toLocaleString()}</div><p className="text-xs text-muted-foreground">${Math.round(bonificacionValor).toLocaleString()} en cartones</p></CardContent></Card>
       </div>
 
