@@ -82,6 +82,7 @@ export default function DashboardPage() {
         { data: prods },
         { data: comprasGM },
         { data: bonifTodos },
+        { data: invInicialData },
       ] = await Promise.all([
         supabase.from("sales").select("id, total_amount, total_cost, customer_id, sale_date, customers(name)").gte("sale_date", rango.inicio).lte("sale_date", rango.fin),
         supabase.from("sale_items").select("sale_id, quantity, unit_price, unit_cost, lot_id"),
@@ -90,12 +91,11 @@ export default function DashboardPage() {
         supabase.from("products").select("id, name"),
         supabase.from("purchase_lots").select("quantity_initial").gte("purchase_date", inicioFiltro).lte("purchase_date", finFiltro).eq("supplier", "Grupo Modelo Tuxtepec"),
         supabase.from("purchase_lots").select("id, quantity_initial, product_id, unit_cost, purchase_date").eq("supplier", "Grupo Modelo Tuxtepec-Bonificación"),
+        supabase.from("initial_inventory").select("product_id, quantity, unit_cost, created_at"),
       ]);
 
       let stockTotalCalc = 0;
       let valorTotalCalc = 0;
-      let invInicialCalc = 0;
-      let valorInvInicialCalc = 0;
       const bajos: { name: string; stock: number }[] = [];
 
       if (prods && lotes) {
@@ -103,20 +103,27 @@ export default function DashboardPage() {
           const lotesProd = lotes.filter((l) => l.product_id === prod.id);
           const stockProd = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
           const valorProd = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
-          
-          const lotesInvInicial = lotesProd.filter((l) => (l.supplier || "").includes("Inventario Inicial"));
-          const invInicialProd = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
-          const valorInvInicialProd = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial) * Number(l.unit_cost), 0);
 
           stockTotalCalc += stockProd;
           valorTotalCalc += valorProd;
-          invInicialCalc += invInicialProd;
-          valorInvInicialCalc += valorInvInicialProd;
 
           if (stockProd > 0 && stockProd < 50) {
             bajos.push({ name: prod.name, stock: stockProd });
           }
         }
+      }
+
+      // Inventario inicial desde la tabla initial_inventory filtrado por mes
+      let invInicialCalc = 0;
+      let valorInvInicialCalc = 0;
+      if (invInicialData) {
+        const mesFiltro = inicioFiltro.substring(0, 7); // YYYY-MM
+        const invDelMes = invInicialData.filter((i) => {
+          const fechaCreacion = (i.created_at || "").substring(0, 7);
+          return fechaCreacion === mesFiltro;
+        });
+        invInicialCalc = invDelMes.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+        valorInvInicialCalc = invDelMes.reduce((sum, i) => sum + Number(i.quantity || 0) * Number(i.unit_cost || 0), 0);
       }
 
       setStockTotal(stockTotalCalc);
