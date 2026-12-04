@@ -174,21 +174,7 @@ export default function NuevaVentaPage() {
       const cashAmt = formaPago === "Efectivo" ? totalVenta : formaPago === "Mixta" ? Number(montoEfectivo) : 0;
       const bankAmt = formaPago === "Transferencia" ? totalVenta : formaPago === "Mixta" ? Number(montoBanco) : 0;
 
-      for (const item of items) {
-        if (item.loteId) {
-          const { data: lote } = await supabase
-            .from("purchase_lots")
-            .select("quantity_remaining")
-            .eq("id", item.loteId)
-            .single();
-          if (!lote || Number(lote.quantity_remaining) < item.cantidad) {
-            setError(`Stock insuficiente en lote ${item.loteFecha}. Disponible: ${lote?.quantity_remaining || 0}, necesario: ${item.cantidad}`);
-            setGuardando(false);
-            return;
-          }
-        }
-      }
-
+      // Si estamos editando, primero devolver el stock de la venta original
       if (editarId) {
         const { data: itemsAnteriores } = await supabase
           .from("sale_items")
@@ -212,7 +198,25 @@ export default function NuevaVentaPage() {
             }
           }
         }
+      }
 
+      // Ahora validar stock (después de devolver si es edición)
+      for (const item of items) {
+        if (item.loteId) {
+          const { data: lote } = await supabase
+            .from("purchase_lots")
+            .select("quantity_remaining")
+            .eq("id", item.loteId)
+            .single();
+          if (!lote || Number(lote.quantity_remaining) < item.cantidad) {
+            setError(`Stock insuficiente en lote ${item.loteFecha}. Disponible: ${lote?.quantity_remaining || 0}, necesario: ${item.cantidad}`);
+            setGuardando(false);
+            return;
+          }
+        }
+      }
+
+      if (editarId) {
         await supabase
           .from("sales")
           .update({
@@ -238,11 +242,6 @@ export default function NuevaVentaPage() {
               .single();
             if (lote) {
               const nuevoRemaining = Number(lote.quantity_remaining) - item.cantidad;
-              if (nuevoRemaining < 0) {
-                setError("Error: stock insuficiente al actualizar");
-                setGuardando(false);
-                return;
-              }
               await supabase
                 .from("purchase_lots")
                 .update({ quantity_remaining: nuevoRemaining })
@@ -290,11 +289,6 @@ export default function NuevaVentaPage() {
               .single();
             if (lote) {
               const nuevoRemaining = Number(lote.quantity_remaining) - item.cantidad;
-              if (nuevoRemaining < 0) {
-                setError("Error: stock insuficiente");
-                setGuardando(false);
-                return;
-              }
               await supabase
                 .from("purchase_lots")
                 .update({ quantity_remaining: nuevoRemaining })
