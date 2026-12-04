@@ -65,7 +65,7 @@ export default function VentasPage() {
 
   async function cargarVentas() {
     const rango = obtenerRango(filtro);
-    let query = supabase.from("sales").select("*, customers(name)").order("sale_date", { ascending: false });
+    let query = supabase.from("sales").select("*, customers(name)").order("folio", { ascending: false });
     if (rango.inicio) query = query.gte("sale_date", rango.inicio);
     if (rango.fin) query = query.lte("sale_date", rango.fin);
     const { data } = await query;
@@ -131,17 +131,14 @@ export default function VentasPage() {
   async function eliminarVenta(id: string) {
     if (!confirm("¿Eliminar venta? Se regresará el inventario.")) return;
 
-    // 1. Obtener los items de la venta para saber qué lotes y cantidades restaurar
     const { data: items } = await supabase
       .from("sale_items")
       .select("lot_id, quantity")
       .eq("sale_id", id);
 
-    // 2. Restaurar inventario a cada lote
     if (items && items.length > 0) {
       for (const item of items) {
         if (item.lot_id) {
-          // Obtener cantidad actual del lote
           const { data: lote } = await supabase
             .from("purchase_lots")
             .select("quantity_remaining")
@@ -159,10 +156,8 @@ export default function VentasPage() {
       }
     }
 
-    // 3. Eliminar los items de la venta
     await supabase.from("sale_items").delete().eq("sale_id", id);
 
-    // 4. Eliminar la venta
     const { error } = await supabase.from("sales").delete().eq("id", id);
     if (error) alert("Error: " + error.message);
     else cargarVentas();
