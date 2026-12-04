@@ -85,7 +85,7 @@ export default function InventarioPage() {
 
     const { data: lotesMes } = await supabase
       .from("purchase_lots")
-      .select("product_id, quantity_initial, supplier, unit_cost")
+      .select("product_id, quantity_initial, quantity_remaining, supplier, unit_cost")
       .gte("purchase_date", inicioMes)
       .lte("purchase_date", finMes);
 
@@ -125,8 +125,6 @@ export default function InventarioPage() {
     if (prods) {
       for (const prod of prods) {
         const lotesProd = lotesTodos?.filter((l) => l.product_id === prod.id) || [];
-        const valorReal = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
-        const stockReal = lotesProd.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
 
         const mermaMesProd = mermaDelMes?.filter((m) => m.product_id === prod.id) || [];
         const mermaProd = mermaMesProd.reduce((sum, m) => sum + Number(m.quantity), 0);
@@ -137,25 +135,29 @@ export default function InventarioPage() {
         });
         const stockBonif = lotesBonif.reduce((sum, l) => sum + Number(l.quantity_remaining), 0);
 
-        // Inventario inicial = lotes del mes con supplier "Inventario Inicial"
         const lotesMesProd = lotesMes?.filter((l) => l.product_id === prod.id) || [];
         const lotesInvInicial = lotesMesProd.filter((l) => (l.supplier || "").includes("Inventario Inicial"));
         const stockInicial = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
         const valorIni = lotesInvInicial.reduce((sum, l) => sum + Number(l.quantity_initial) * Number(l.unit_cost), 0);
         const costoIni = stockInicial > 0 ? valorIni / stockInicial : 0;
 
-        // Compras = lotes del mes que NO son inventario inicial
         const lotesCompras = lotesMesProd.filter((l) => !(l.supplier || "").includes("Inventario Inicial"));
         const totalCompras = lotesCompras.reduce((sum, l) => sum + Number(l.quantity_initial), 0);
 
         const ventasProd = ventasMes.filter((v) => v.product_id === prod.id);
         const totalVentas = ventasProd.reduce((sum, v) => sum + Number(v.quantity), 0);
 
+        // Stock = fórmula del mes: inicial + compras - ventas - merma
+        const stockCalculado = stockInicial + totalCompras - totalVentas - mermaProd;
+
+        // Valor = suma de remaining de lotes del mes * costo
+        const valorCalculado = lotesMesProd.reduce((sum, l) => sum + Number(l.quantity_remaining) * Number(l.unit_cost), 0);
+
         productosConStock.push({
           id: prod.id,
           name: prod.name,
-          stock_actual: stockReal,
-          valor_actual: valorReal,
+          stock_actual: stockCalculado,
+          valor_actual: valorCalculado,
           inv_inicial: stockInicial,
           costo_inicial: costoIni,
           ventas: totalVentas,

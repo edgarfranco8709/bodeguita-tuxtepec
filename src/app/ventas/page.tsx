@@ -79,7 +79,6 @@ export default function VentasPage() {
       let totalCartones = 0;
       let totalCostoSum = 0;
 
-      // Total de ventas desde sales.total_amount (fuente única de verdad)
       const totalVentasSum = data.reduce((sum, v) => sum + Number(v.total_amount), 0);
 
       if (items) {
@@ -130,7 +129,40 @@ export default function VentasPage() {
   }, [ventas]);
 
   async function eliminarVenta(id: string) {
-    if (!confirm("¿Eliminar venta?")) return;
+    if (!confirm("¿Eliminar venta? Se regresará el inventario.")) return;
+
+    // 1. Obtener los items de la venta para saber qué lotes y cantidades restaurar
+    const { data: items } = await supabase
+      .from("sale_items")
+      .select("lot_id, quantity")
+      .eq("sale_id", id);
+
+    // 2. Restaurar inventario a cada lote
+    if (items && items.length > 0) {
+      for (const item of items) {
+        if (item.lot_id) {
+          // Obtener cantidad actual del lote
+          const { data: lote } = await supabase
+            .from("purchase_lots")
+            .select("quantity_remaining")
+            .eq("id", item.lot_id)
+            .single();
+
+          if (lote) {
+            const nuevaCantidad = Number(lote.quantity_remaining) + Number(item.quantity);
+            await supabase
+              .from("purchase_lots")
+              .update({ quantity_remaining: nuevaCantidad })
+              .eq("id", item.lot_id);
+          }
+        }
+      }
+    }
+
+    // 3. Eliminar los items de la venta
+    await supabase.from("sale_items").delete().eq("sale_id", id);
+
+    // 4. Eliminar la venta
     const { error } = await supabase.from("sales").delete().eq("id", id);
     if (error) alert("Error: " + error.message);
     else cargarVentas();
