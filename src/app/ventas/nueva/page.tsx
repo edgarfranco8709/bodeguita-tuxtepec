@@ -34,8 +34,9 @@ export default function NuevaVentaPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const hoy = new Date().toISOString().split("T")[0];
-    setFecha(hoy);
+    const hoy = new Date();
+    const fechaLocal = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
+    setFecha(fechaLocal);
     cargarDatos();
 
     const params = new URLSearchParams(window.location.search);
